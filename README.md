@@ -95,6 +95,33 @@ npm run build   # tsc -b && vite build
 
 ---
 
+## Self-Hosted VPS Production Deployment (Docker Compose + Caddy HTTPS)
+
+Deploy ProvenanceOS on any Linux VPS behind automatic Let's Encrypt HTTPS with zero CORS friction (`VITE_API_BASE_URL=/api` routed cleanly via [`Caddyfile`](./Caddyfile) and [`docker-compose.prod.yml`](./docker-compose.prod.yml)):
+
+1. **Configure DNS:** Point an `A` (and optional `AAAA`) record for your domain (e.g. `provenance.example.com`) to your VPS public IP and open ports `80` and `443`.
+2. **Prepare Production Secrets:**
+   ```bash
+   cd provenance-os
+   cp .env.prod.example .env.prod
+   # Edit .env.prod: set DOMAIN, CORS_ORIGINS=https://provenance.example.com,
+   # and generate 48-byte secrets via `openssl rand -base64 48`
+   ```
+3. **Launch Stack:**
+   ```bash
+   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+   ```
+   - `backend` runs non-root on port `8000` (`APP_ENV=production`, `DEV_MODE=false`) with SQLite and key vault persisted in Docker volume `provenance_data:/var/data` (`PROVENANCE_DATA_DIR=/var/data`).
+   - `frontend` serves the compiled Vite SPA bundle via Nginx (`try_files` handles `/p/:index` certificate deep links cleanly).
+   - `caddy` terminates TLS on `443`, strips `/api` to `backend:8000`, forwards `X-Forwarded-For` (`TRUST_PROXY_HEADERS=true`), and enforces strict security headers.
+4. **Hot SQLite Backups (`scripts/backup_ledger.sh`):**
+   ```bash
+   # Online sqlite3.backup + PRAGMA integrity_check -> backups/provenance-backup-<UTC>.tar.gz
+   ./scripts/backup_ledger.sh
+   ```
+
+---
+
 ## Python CLI & Air-Gapped Offline Verifier
 
 Both scripts require only Python's standard library (zero third-party runtime dependencies).

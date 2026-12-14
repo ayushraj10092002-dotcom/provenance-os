@@ -4,9 +4,11 @@ __pycache__/
 .venv/
 venv/
 .env
+.env.prod
 *.db
 provenance.db
 .provenance_dev_keys.json
+backups/
 
 # Node / Frontend
 node_modules/

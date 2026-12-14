@@ -19,10 +19,20 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 _SIGNING_PLACEHOLDER = "replace-with-secure-key-or-pem-path"
 _JWT_PLACEHOLDER = "replace-with-strong-random-jwt-secret"
 _MASTER_PLACEHOLDER = "replace-with-strong-master-encryption-secret"
-_DEV_KEYS_FILE = Path(__file__).resolve().parent.parent / ".provenance_dev_keys.json"
+_DEFAULT_DEV_KEYS_FILE = Path(__file__).resolve().parent.parent / ".provenance_dev_keys.json"
 
 _cached_notary_key: Optional[Ed25519PrivateKey] = None
 _cached_dev_secrets: Optional[dict[str, str]] = None
+
+
+def resolve_dev_keys_file() -> Path:
+    """Resolve key-vault file path, honoring PROVENANCE_DATA_DIR when configured."""
+    data_dir = os.getenv("PROVENANCE_DATA_DIR", "").strip()
+    if data_dir:
+        resolved_dir = Path(data_dir).expanduser().resolve()
+        resolved_dir.mkdir(parents=True, exist_ok=True)
+        return resolved_dir / ".provenance_dev_keys.json"
+    return _DEFAULT_DEV_KEYS_FILE
 
 
 DEFAULT_MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MiB per file
@@ -162,8 +172,9 @@ def _get_or_create_dev_secrets() -> dict[str, str]:
     if _cached_dev_secrets is not None:
         return _cached_dev_secrets
 
-    if _DEV_KEYS_FILE.is_file():
-        _cached_dev_secrets = json.loads(_DEV_KEYS_FILE.read_text(encoding="utf-8"))
+    dev_keys_file = resolve_dev_keys_file()
+    if dev_keys_file.is_file():
+        _cached_dev_secrets = json.loads(dev_keys_file.read_text(encoding="utf-8"))
         return _cached_dev_secrets
 
     generated = {
@@ -177,9 +188,9 @@ def _get_or_create_dev_secrets() -> dict[str, str]:
         "jwt_secret": secrets.token_urlsafe(48),
         "master_key": secrets.token_urlsafe(48),
     }
-    _DEV_KEYS_FILE.write_text(json.dumps(generated, indent=2), encoding="utf-8")
+    dev_keys_file.write_text(json.dumps(generated, indent=2), encoding="utf-8")
     try:
-        os.chmod(_DEV_KEYS_FILE, 0o600)
+        os.chmod(dev_keys_file, 0o600)
     except OSError:
         pass
 

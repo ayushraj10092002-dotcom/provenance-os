@@ -35,6 +35,9 @@ const JWT_STORAGE_KEY = 'provenance_jwt_token'
 function resolveSafeApiBaseUrl(rawUrl: string | undefined): string {
   const candidate = rawUrl?.trim().replace(/\/+$/, '')
   if (!candidate) return DEFAULT_API_BASE_URL
+  if (/^\/(?!\/)/.test(candidate)) {
+    return candidate
+  }
   try {
     const parsed = new URL(candidate)
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {

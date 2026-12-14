@@ -1,0 +1,69 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      APP_NAME: ProvenanceOS
+      APP_ENV: production
+      DEV_MODE: "false"
+      PROVENANCE_DATA_DIR: /var/data
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-true}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://localhost}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.prod}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-1440}
+      PROVENANCE_MASTER_KEY: ${PROVENANCE_MASTER_KEY:?Set PROVENANCE_MASTER_KEY in .env.prod}
+      PROVENANCE_SIGNING_KEY: ${PROVENANCE_SIGNING_KEY:?Set PROVENANCE_SIGNING_KEY in .env.prod}
+      RATE_LIMIT_AUTH_PER_MIN: ${RATE_LIMIT_AUTH_PER_MIN:-20}
+      RATE_LIMIT_ARTIFACTS_PER_MIN: ${RATE_LIMIT_ARTIFACTS_PER_MIN:-30}
+      RATE_LIMIT_VERIFY_PER_MIN: ${RATE_LIMIT_VERIFY_PER_MIN:-60}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-26214400}
+      MAX_BATCH_FILES: ${MAX_BATCH_FILES:-25}
+      MAX_BATCH_TOTAL_BYTES: ${MAX_BATCH_TOTAL_BYTES:-52428800}
+    volumes:
+      - provenance_data:/var/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import sys, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3); sys.exit(0 if r.status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+
+volumes:
+  provenance_data:
+  caddy_data:
+  caddy_config:

@@ -41,7 +41,11 @@ def _find_free_port() -> int:
 class _LocalServerContext:
     """Starts an isolated FastAPI uvicorn server backed by a temp SQLite database."""
 
-    def __init__(self, extra_env: Optional[dict[str, str]] = None) -> None:
+    def __init__(
+        self,
+        extra_env: Optional[dict[str, str]] = None,
+        omit_database_url: bool = False,
+    ) -> None:
         self._tmpdir = tempfile.TemporaryDirectory()
         self.tmp_path = Path(self._tmpdir.name)
         self.db_path = self.tmp_path / "test_provenance.db"
@@ -49,12 +53,16 @@ class _LocalServerContext:
         self.base_url = f"http://127.0.0.1:{self.port}"
         self._proc: Optional[subprocess.Popen[bytes]] = None
         self._extra_env = extra_env or {}
+        self._omit_database_url = omit_database_url
 
     def __enter__(self) -> "_LocalServerContext":
         env = os.environ.copy()
+        if not self._omit_database_url:
+            env["DATABASE_URL"] = f"sqlite:///{self.db_path}"
+        else:
+            env.pop("DATABASE_URL", None)
         env.update(
             {
-                "DATABASE_URL": f"sqlite:///{self.db_path}",
                 "APP_ENV": "development",
                 "DEV_MODE": "true",
                 "CORS_ORIGINS": "http://localhost:5173",
@@ -484,6 +492,23 @@ class ProvenanceEndToEndTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(b_bad.returncode, 1, b_bad.stdout + b_bad.stderr)
+
+    def test_provenance_data_dir_isolation(self) -> None:
+        with tempfile.TemporaryDirectory() as data_tmp:
+            data_dir = Path(data_tmp) / "persisted_volume"
+            with _LocalServerContext(
+                extra_env={"PROVENANCE_DATA_DIR": str(data_dir)},
+                omit_database_url=True,
+            ) as srv:
+                code, reg = srv.request_json(
+                    "POST",
+                    "/auth/register",
+                    {"name": "Volume User", "email": "vol@example.com", "password": "StrongPassword!123"},
+                )
+                self.assertEqual(code, 201)
+                self.assertTrue((data_dir / "provenance.db").is_file())
+                self.assertTrue((data_dir / ".provenance_dev_keys.json").is_file())
+                self.assertIn("access_token", reg)
 
 
 if __name__ == "__main__":

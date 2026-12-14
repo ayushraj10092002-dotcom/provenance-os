@@ -171,6 +171,18 @@ _CREATOR_KEY_MIGRATIONS: dict[str, str] = {
 }
 
 
+def _resolve_database_url() -> str:
+    explicit_url = os.getenv("DATABASE_URL", "").strip()
+    if explicit_url:
+        return explicit_url
+    data_dir = os.getenv("PROVENANCE_DATA_DIR", "").strip()
+    if data_dir:
+        resolved_dir = Path(data_dir).expanduser().resolve()
+        resolved_dir.mkdir(parents=True, exist_ok=True)
+        return f"sqlite:///{(resolved_dir / 'provenance.db').as_posix()}"
+    return DEFAULT_DATABASE_URL
+
+
 def _build_engine(database_url: str):
     connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
     if database_url.startswith("sqlite:///"):
@@ -180,7 +192,7 @@ def _build_engine(database_url: str):
     return create_engine(database_url, connect_args=connect_args, future=True)
 
 
-DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL).strip() or DEFAULT_DATABASE_URL
+DATABASE_URL = _resolve_database_url()
 engine = _build_engine(DATABASE_URL)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
