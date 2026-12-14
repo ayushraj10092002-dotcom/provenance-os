@@ -112,11 +112,15 @@ export function ChainInspector({
   const activeFocusedIndex = focusedBlockIndex ?? selectedBlockIndex
 
   function handleFocusNode(index: number) {
+    setSearchQuery('')
+    setModeFilter('all')
     setFocusedBlockIndex(index)
-    const el = document.getElementById(`ledger-block-${index}`)
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(`ledger-block-${index}`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    })
   }
 
   function toggleDiff(blockIndex: number) {
@@ -124,8 +128,11 @@ export function ChainInspector({
   }
 
   const forensics = verification?.forensics
-  const brokenSet = new Set(forensics?.broken_indices ?? [])
-  const downstreamSet = new Set(forensics?.downstream_impacted_indices ?? [])
+  const brokenIndices = forensics?.broken_indices ?? []
+  const downstreamIndices = forensics?.downstream_impacted_indices ?? []
+  const brokenSet = new Set(brokenIndices)
+  const downstreamSet = new Set(downstreamIndices)
+  const firstBrokenIndex = brokenIndices.length > 0 ? Math.min(...brokenIndices) : null
   const findingsByBlock = new Map<number, ForensicFinding[]>()
   for (const finding of forensics?.findings ?? []) {
     const existing = findingsByBlock.get(finding.block_index) ?? []
@@ -179,14 +186,28 @@ export function ChainInspector({
             Forensics X-Ray, parent-child derivation graph, and Human-vs-AI revision diffs.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-700">
+        <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums">
+          <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700">
             {blocks.length} {blocks.length === 1 ? 'block' : 'blocks'}
           </span>
           {verification?.tampering_detected && (
-            <span className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 font-mono text-xs font-semibold text-rose-700">
-              🚨 {brokenSet.size} Broken • {downstreamSet.size} Impacted
-            </span>
+            <>
+              <span className="rounded-md border border-rose-300 bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-800">
+                🚨 {brokenSet.size} Direct Broken
+              </span>
+              <span className="rounded-md border border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
+                ⚠ {downstreamSet.size} Downstream Impacted
+              </span>
+              {firstBrokenIndex !== null && (
+                <button
+                  type="button"
+                  onClick={() => handleFocusNode(firstBrokenIndex)}
+                  className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white shadow-xs transition duration-150 hover:bg-rose-700 active:scale-[0.98]"
+                >
+                  🎯 Jump to Broken #{firstBrokenIndex}
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -340,9 +361,9 @@ export function ChainInspector({
             const isDiffOpen = Boolean(expandedDiffs[position])
 
             const cardBorderClass = isBroken
-              ? 'border-rose-300 bg-rose-50/45 ring-1 ring-rose-300'
+              ? 'border-rose-300 border-l-4 border-l-rose-600 bg-rose-50/55 ring-1 ring-rose-300'
               : isDownstreamImpacted
-                ? 'border-amber-300 bg-amber-50/45 ring-1 ring-amber-200'
+                ? 'border-amber-300 border-l-4 border-l-amber-500 bg-amber-50/45 ring-1 ring-amber-200'
                 : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs'
 
             return (
@@ -407,12 +428,12 @@ export function ChainInspector({
                       <AuthoringBadge mode={block.authoring_mode} />
 
                       {isBroken ? (
-                        <span className="rounded-full border border-rose-300 bg-rose-100 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-800">
-                          🚨 TAMPERED
+                        <span className="rounded-full border border-rose-300 bg-rose-100 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-rose-800">
+                          🚨 DIRECT BREAK
                         </span>
                       ) : isDownstreamImpacted ? (
-                        <span className="rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-900">
-                          ⚠ DOWNSTREAM IMPACTED
+                        <span className="rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-900">
+                          ⚠ CASCADE IMPACT
                         </span>
                       ) : (
                         <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-700">
@@ -463,6 +484,28 @@ export function ChainInspector({
                           • {finding.detail}
                         </p>
                       ))}
+                    </div>
+                  )}
+
+                  {!isBroken && isDownstreamImpacted && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900">
+                      <span>
+                        ⚠ Cascading chain impact: Block #{block.index} inherits an untrusted
+                        ancestor chain{' '}
+                        {firstBrokenIndex !== null
+                          ? `(root break at Block #${firstBrokenIndex})`
+                          : ''}
+                        .
+                      </span>
+                      {firstBrokenIndex !== null && (
+                        <button
+                          type="button"
+                          onClick={() => handleFocusNode(firstBrokenIndex)}
+                          className="rounded border border-amber-300 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-900 transition hover:bg-amber-100"
+                        >
+                          Inspect Root #{firstBrokenIndex}
+                        </button>
+                      )}
                     </div>
                   )}
 

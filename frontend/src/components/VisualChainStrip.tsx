@@ -21,17 +21,34 @@ export function VisualChainStrip({
     return null
   }
 
-  const brokenSet = new Set(forensics?.broken_indices ?? [])
-  const impactedSet = new Set(forensics?.downstream_impacted_indices ?? [])
-  const linkFailureIndices = new Set(
-    (forensics?.findings ?? [])
-      .filter((f) => f.issue_type === 'broken_parent_link')
-      .map((f) => f.block_index),
+  const brokenList = forensics?.broken_indices ?? []
+  const impactedList = forensics?.downstream_impacted_indices ?? []
+  const brokenSet = new Set(brokenList)
+  const impactedSet = new Set(impactedList)
+  const firstBrokenIndex = brokenList.length > 0 ? Math.min(...brokenList) : null
+  const verifiedCount = Math.max(
+    0,
+    blocks.filter((b) => !brokenSet.has(b.index) && !impactedSet.has(b.index)).length,
   )
 
+  const issueTypesByBlock = new Map<number, string[]>()
+  for (const finding of forensics?.findings ?? []) {
+    const arr = issueTypesByBlock.get(finding.block_index) ?? []
+    if (!arr.includes(finding.issue_type)) {
+      arr.push(finding.issue_type)
+    }
+    issueTypesByBlock.set(finding.block_index, arr)
+  }
+
   return (
-    <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-sm">
-      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+    <section
+      className={`rounded-2xl border p-5 shadow-sm transition ${
+        brokenSet.size > 0
+          ? 'border-rose-200 bg-rose-50/25'
+          : 'border-slate-200/90 bg-white/95'
+      }`}
+    >
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">
             ⛓️ Visual Hash-Chain Linkage Strip
@@ -43,16 +60,37 @@ export function VisualChainStrip({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-slate-600 tabular-nums">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-4 rounded-full bg-emerald-500" /> Verified Link
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] tabular-nums">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" /> {verifiedCount} Intact
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-4 rounded-full bg-rose-500" /> Broken Link / Tampered
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold ${
+              brokenSet.size > 0
+                ? 'border-rose-300 bg-rose-100 text-rose-800'
+                : 'border-slate-200 bg-slate-50 text-slate-500'
+            }`}
+          >
+            <span className="h-2 w-2 rounded-full bg-rose-600" /> {brokenSet.size} Direct Break
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-4 rounded-full bg-amber-400" /> Downstream Impacted
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold ${
+              impactedSet.size > 0
+                ? 'border-amber-300 bg-amber-100 text-amber-900'
+                : 'border-slate-200 bg-slate-50 text-slate-500'
+            }`}
+          >
+            <span className="h-2 w-2 rounded-full bg-amber-500" /> {impactedSet.size} Cascade Impact
           </span>
+          {firstBrokenIndex !== null && (
+            <button
+              type="button"
+              onClick={() => onSelectBlock(firstBrokenIndex)}
+              className="rounded-lg bg-rose-600 px-2.5 py-1 text-[10px] font-bold text-white shadow-xs transition duration-150 hover:bg-rose-700 active:scale-[0.98]"
+            >
+              🎯 Focus First Broken (#{firstBrokenIndex})
+            </button>
+          )}
         </div>
       </div>
 
@@ -64,14 +102,18 @@ export function VisualChainStrip({
               ? block.previous_hash === 'GENESIS'
               : Boolean(prevBlock && block.previous_hash === prevBlock.signature_or_digest)
           const isBroken = brokenSet.has(block.index)
-          const isImpacted = impactedSet.has(block.index)
-          const isLinkBroken = !directLinkValid || linkFailureIndices.has(block.index)
+          const isImpacted = impactedSet.has(block.index) && !isBroken
+          const blockIssueTypes = issueTypesByBlock.get(block.index) ?? []
+          const isLinkBroken = !directLinkValid || blockIssueTypes.includes('broken_parent_link')
           const isSelected = selectedBlockIndex === block.index
 
           const connectorBroken =
             idx > 0 &&
             (isLinkBroken || brokenSet.has(prevBlock?.index ?? -1) || isBroken)
-          const connectorImpacted = !connectorBroken && idx > 0 && (isImpacted || impactedSet.has(prevBlock?.index ?? -1))
+          const connectorImpacted =
+            !connectorBroken &&
+            idx > 0 &&
+            (isImpacted || impactedSet.has(prevBlock?.index ?? -1))
 
           return (
             <div key={`${block.index}-${block.timestamp}`} className="flex items-center gap-2">
@@ -80,23 +122,27 @@ export function VisualChainStrip({
                   <div
                     className={`flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold uppercase tabular-nums ${
                       connectorBroken
-                        ? 'border-rose-300 bg-rose-50 text-rose-700'
+                        ? 'border-rose-300 bg-rose-100 text-rose-800'
                         : connectorImpacted
-                          ? 'border-amber-300 bg-amber-50 text-amber-800'
+                          ? 'border-amber-300 bg-amber-100 text-amber-900'
                           : 'border-emerald-200 bg-emerald-50 text-emerald-700'
                     }`}
                   >
                     <span>
-                      {connectorBroken ? '✕ BROKEN' : connectorImpacted ? '⚠ IMPACTED' : '→ LINK'}
+                      {connectorBroken
+                        ? '✕ ROOT BREAK'
+                        : connectorImpacted
+                          ? '⚠ CASCADE'
+                          : '→ LINKED'}
                     </span>
                   </div>
                   <div
-                    className={`mt-1 h-0.5 w-10 rounded-full ${
+                    className={`mt-1 w-10 ${
                       connectorBroken
-                        ? 'bg-rose-500'
+                        ? 'border-t-2 border-dashed border-rose-500'
                         : connectorImpacted
-                          ? 'bg-amber-400'
-                          : 'bg-emerald-500'
+                          ? 'h-0.5 rounded-full bg-amber-400'
+                          : 'h-0.5 rounded-full bg-emerald-500'
                     }`}
                   />
                 </div>
@@ -112,17 +158,17 @@ export function VisualChainStrip({
                     onSelectBlock(block.index)
                   }
                 }}
-                className={`group w-60 shrink-0 cursor-pointer rounded-xl border p-3 text-left transition duration-150 active:scale-[0.99] ${
+                className={`group w-64 shrink-0 cursor-pointer rounded-xl border p-3 text-left transition duration-150 active:scale-[0.99] ${
                   isBroken
-                    ? 'border-rose-300 bg-rose-50/75 ring-1 ring-rose-300'
+                    ? 'border-rose-300 border-l-4 border-l-rose-600 bg-rose-50/85 ring-1 ring-rose-300'
                     : isImpacted
-                      ? 'border-amber-300 bg-amber-50/60'
+                      ? 'border-amber-300 border-l-4 border-l-amber-500 bg-amber-50/65'
                       : isSelected
                         ? 'border-indigo-400 bg-indigo-50/40 ring-2 ring-indigo-500/30 shadow-sm'
                         : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-white hover:shadow-xs'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1.5">
                     <span
                       className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
@@ -140,9 +186,31 @@ export function VisualChainStrip({
                         GENESIS
                       </span>
                     )}
+                    {isBroken ? (
+                      <span className="rounded bg-rose-200/80 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-rose-900">
+                        Direct Break
+                      </span>
+                    ) : isImpacted ? (
+                      <span className="rounded bg-amber-200/80 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-amber-900">
+                        Cascade
+                      </span>
+                    ) : null}
                   </div>
                   <AuthoringBadge mode={block.authoring_mode} />
                 </div>
+
+                {isBroken && blockIssueTypes.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {blockIssueTypes.map((issue) => (
+                      <span
+                        key={issue}
+                        className="rounded border border-rose-300 bg-white px-1.5 py-0.5 font-mono text-[9px] font-semibold text-rose-700"
+                      >
+                        {issue}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 <div className="mt-2 truncate text-xs font-semibold text-slate-900">
                   {block.title || block.file_name || 'Untitled Artifact'}

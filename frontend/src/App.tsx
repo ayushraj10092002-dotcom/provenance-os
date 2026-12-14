@@ -419,7 +419,7 @@ function App() {
                 🛡️ {serviceName}
               </h1>
               <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 shadow-2xs">
-                v0.14 Editorial Security Console
+                v0.15 Editorial Security Console
               </span>
               <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px]">
                 <span
@@ -550,6 +550,7 @@ function App() {
           isVerifying={isVerifying}
           isLoading={isLoadingChain}
           onVerifyChain={() => void handleVerifyChain()}
+          onFocusBlock={handleSelectStripBlock}
           onOpenVerifyModal={() => setIsVerifyReceiptOpen(true)}
           onOpenAuditModal={() => setIsAuditModalOpen(true)}
         />

@@ -9,6 +9,7 @@ interface LiveIntegrityHeroProps {
   isVerifying: boolean
   isLoading: boolean
   onVerifyChain: () => void
+  onFocusBlock: (blockIndex: number) => void
   onOpenVerifyModal: () => void
   onOpenAuditModal: () => void
 }
@@ -21,14 +22,17 @@ export function LiveIntegrityHero({
   isVerifying,
   isLoading,
   onVerifyChain,
+  onFocusBlock,
   onOpenVerifyModal,
   onOpenAuditModal,
 }: LiveIntegrityHeroProps) {
   const chainLength = snapshot?.chain_length ?? verification?.chain_length ?? 0
   const tampered = Boolean(verification?.tampering_detected)
   const isValid = verification ? verification.is_valid && !verification.tampering_detected : null
-  const brokenCount = verification?.forensics.broken_indices.length ?? 0
+  const brokenIndices = verification?.forensics.broken_indices ?? []
+  const brokenCount = brokenIndices.length
   const impactedCount = verification?.forensics.downstream_impacted_indices.length ?? 0
+  const firstBrokenIndex = brokenIndices.length > 0 ? Math.min(...brokenIndices) : null
 
   const containerStyle = tampered
     ? 'border-rose-200 bg-gradient-to-r from-rose-50/90 via-white to-amber-50/50'
@@ -124,6 +128,15 @@ export function LiveIntegrityHero({
           )}
 
           <div className="flex flex-wrap items-center gap-2">
+            {tampered && firstBrokenIndex !== null && (
+              <button
+                type="button"
+                onClick={() => onFocusBlock(firstBrokenIndex)}
+                className="rounded-xl bg-rose-600 px-3.5 py-2 font-mono text-xs font-bold text-white shadow-sm transition duration-150 hover:bg-rose-700 active:scale-[0.98] tabular-nums"
+              >
+                🎯 Focus Broken #{firstBrokenIndex}
+              </button>
+            )}
             <button
               type="button"
               onClick={onVerifyChain}
