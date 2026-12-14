@@ -3,6 +3,7 @@ import {
   API_BASE_URL,
   checkHealth,
   createArtifact,
+  fetchAuditBundle,
   fetchChain,
   fetchMe,
   fetchProof,
@@ -21,11 +22,14 @@ import { AuthPanel } from './components/AuthPanel'
 import { CertificatePage } from './components/CertificatePage'
 import { ChainInspector } from './components/ChainInspector'
 import { FileVerifierPanel } from './components/FileVerifierPanel'
+import { LiveIntegrityHero } from './components/LiveIntegrityHero'
 import { ProofReceiptModal } from './components/ProofReceiptModal'
 import { SecurityVaultModal } from './components/SecurityVaultModal'
 import { SnapshotCheckpointBar } from './components/SnapshotCheckpointBar'
 import { VerificationBar } from './components/VerificationBar'
 import { VerifyReceiptModal } from './components/VerifyReceiptModal'
+import { VisualChainStrip } from './components/VisualChainStrip'
+import { computeHexSha256Fingerprint } from './utils/format'
 import type {
   ApiKeySummary,
   ArtifactCreateRequest,
@@ -37,6 +41,7 @@ import type {
   LedgerBlock,
   LedgerSnapshotResponse,
   ProvenanceProofReceipt,
+  SigningMetadata,
   TamperRequest,
   UserProfile,
   VerificationResponse,
@@ -85,6 +90,9 @@ function App() {
   const [lastMintedBlock, setLastMintedBlock] = useState<LedgerBlock | null>(null)
   const [lastBatchResult, setLastBatchResult] = useState<BatchUploadResponse | null>(null)
   const [snapshot, setSnapshot] = useState<LedgerSnapshotResponse | null>(null)
+  const [notaryMeta, setNotaryMeta] = useState<SigningMetadata | null>(null)
+  const [notaryFingerprint, setNotaryFingerprint] = useState<string | null>(null)
+  const [selectedBlockIndex, setSelectedBlockIndex] = useState<number | null>(null)
   const [lastTamper, setLastTamper] = useState<TamperRequest | null>(null)
   const [parentHash, setParentHash] = useState<string>('')
 
@@ -135,17 +143,24 @@ function App() {
     setIsLoadingChain(true)
     setGlobalError(null)
     try {
-      const [health, chain, audit, snap] = await Promise.all([
+      const [health, chain, audit, snap, bundle] = await Promise.all([
         checkHealth(),
         fetchChain(),
         verifyChain(),
         fetchSnapshot(),
+        fetchAuditBundle().catch(() => null),
       ])
       setBackendOnline(health.status === 'ok')
       setServiceName(health.service || 'ProvenanceOS')
       setBlocks(chain.blocks)
       setVerification(audit)
       setSnapshot(snap)
+      if (bundle?.notary_signing_metadata) {
+        setNotaryMeta(bundle.notary_signing_metadata)
+        computeHexSha256Fingerprint(bundle.notary_signing_metadata.public_key_hex)
+          .then((fp) => setNotaryFingerprint(fp))
+          .catch(() => {})
+      }
       await refreshProfile()
     } catch (err) {
       setBackendOnline(false)
@@ -159,11 +174,12 @@ function App() {
     let cancelled = false
     async function loadInitial() {
       try {
-        const [health, chain, audit, snap] = await Promise.all([
+        const [health, chain, audit, snap, bundle] = await Promise.all([
           checkHealth(),
           fetchChain(),
           verifyChain(),
           fetchSnapshot(),
+          fetchAuditBundle().catch(() => null),
         ])
         if (cancelled) return
         setBackendOnline(health.status === 'ok')
@@ -171,6 +187,14 @@ function App() {
         setBlocks(chain.blocks)
         setVerification(audit)
         setSnapshot(snap)
+        if (bundle?.notary_signing_metadata) {
+          setNotaryMeta(bundle.notary_signing_metadata)
+          computeHexSha256Fingerprint(bundle.notary_signing_metadata.public_key_hex)
+            .then((fp) => {
+              if (!cancelled) setNotaryFingerprint(fp)
+            })
+            .catch(() => {})
+        }
 
         if (getStoredToken()) {
           try {
@@ -377,17 +401,25 @@ function App() {
 
   const latestBlock = blocks.length > 0 ? blocks[blocks.length - 1] : null
 
+  function handleSelectStripBlock(blockIndex: number) {
+    setSelectedBlockIndex(blockIndex)
+    const target = document.getElementById(`ledger-block-${blockIndex}`)
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div className="bg-crypto-grid min-h-screen text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center lg:justify-between sm:px-6">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-xl font-bold tracking-tight text-slate-900">
                 🛡️ {serviceName}
               </h1>
-              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700">
-                v0.13 Editorial Security Console
+              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 shadow-2xs">
+                v0.14 Editorial Security Console
               </span>
               <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px]">
                 <span
@@ -510,6 +542,26 @@ function App() {
           </div>
         )}
 
+        <LiveIntegrityHero
+          verification={verification}
+          snapshot={snapshot}
+          notaryMeta={notaryMeta}
+          notaryFingerprint={notaryFingerprint}
+          isVerifying={isVerifying}
+          isLoading={isLoadingChain}
+          onVerifyChain={() => void handleVerifyChain()}
+          onOpenVerifyModal={() => setIsVerifyReceiptOpen(true)}
+          onOpenAuditModal={() => setIsAuditModalOpen(true)}
+        />
+
+        <VisualChainStrip
+          blocks={blocks}
+          forensics={verification?.forensics}
+          selectedBlockIndex={selectedBlockIndex}
+          onSelectBlock={handleSelectStripBlock}
+          onViewProof={(index) => void handleViewProof(index)}
+        />
+
         {snapshot && <SnapshotCheckpointBar snapshot={snapshot} />}
 
         <VerificationBar
@@ -550,6 +602,7 @@ function App() {
               currentUser={currentUser}
               isLoading={isLoadingChain}
               verification={verification}
+              selectedBlockIndex={selectedBlockIndex}
               onSelectParentHash={(hash) => setParentHash(hash)}
               onViewProof={(index) => void handleViewProof(index)}
               onOpenCertificate={openCertificate}

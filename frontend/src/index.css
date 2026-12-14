@@ -11,3 +11,11 @@
     -webkit-font-smoothing: antialiased;
   }
 }
+
+.bg-crypto-grid {
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(rgba(148, 163, 184, 0.24) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.85), rgba(248, 250, 252, 0.96));
+  background-size: 22px 22px, 100% 100%;
+}

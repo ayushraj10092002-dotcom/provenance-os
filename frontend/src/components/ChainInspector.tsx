@@ -10,6 +10,7 @@ import { computeRevisionDiff } from '../utils/diff'
 import { formatBytes } from '../utils/format'
 import { AuthoringBadge } from './AuthoringBadge'
 import { BlockAttestations } from './BlockAttestations'
+import { CopyButton } from './CopyButton'
 import { LineageGraph } from './LineageGraph'
 import { SelectiveDisclosureChecker } from './SelectiveDisclosureChecker'
 
@@ -18,6 +19,7 @@ interface ChainInspectorProps {
   currentUser: UserProfile | null
   isLoading: boolean
   verification: VerificationResponse | null
+  selectedBlockIndex?: number | null
   onSelectParentHash: (hash: string) => void
   onViewProof: (blockIndex: number) => void
   onOpenCertificate: (blockIndex: number) => void
@@ -96,33 +98,24 @@ export function ChainInspector({
   currentUser,
   isLoading,
   verification,
+  selectedBlockIndex = null,
   onSelectParentHash,
   onViewProof,
   onOpenCertificate,
   onAttested,
   onOpenAuth,
 }: ChainInspectorProps) {
-  const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [expandedDiffs, setExpandedDiffs] = useState<Record<number, boolean>>({})
   const [focusedBlockIndex, setFocusedBlockIndex] = useState<number | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [modeFilter, setModeFilter] = useState<'all' | AuthoringMode>('all')
+  const activeFocusedIndex = focusedBlockIndex ?? selectedBlockIndex
 
   function handleFocusNode(index: number) {
     setFocusedBlockIndex(index)
     const el = document.getElementById(`ledger-block-${index}`)
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }
-  }
-
-  async function handleCopy(key: string, value: string) {
-    try {
-      await navigator.clipboard.writeText(value)
-      setCopiedKey(key)
-      setTimeout(() => setCopiedKey(null), 1500)
-    } catch {
-      // Ignore clipboard failures in restricted contexts.
     }
   }
 
@@ -249,7 +242,7 @@ export function ChainInspector({
           <LineageGraph
             blocks={blocks}
             forensics={forensics}
-            focusedIndex={focusedBlockIndex}
+            focusedIndex={activeFocusedIndex}
             subtitle="Click any node to jump to its block card below."
             onNodeClick={handleFocusNode}
           />
@@ -357,7 +350,7 @@ export function ChainInspector({
                 id={`ledger-block-${block.index}`}
                 key={`${position}-${block.timestamp}`}
                 className={`relative ${
-                  focusedBlockIndex === block.index ? 'rounded-xl ring-2 ring-indigo-500/60' : ''
+                  activeFocusedIndex === block.index ? 'rounded-xl ring-2 ring-indigo-500/60' : ''
                 }`}
               >
                 {position > 0 && (
@@ -395,7 +388,7 @@ export function ChainInspector({
                 <div className={`rounded-xl border p-4 transition ${cardBorderClass}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-lg bg-slate-900 px-2.5 py-1 font-mono text-xs font-semibold text-white">
+                      <span className="rounded-lg bg-slate-900 px-2.5 py-1 font-mono text-xs font-semibold text-white tabular-nums">
                         Block #{block.index}
                       </span>
                       <span
@@ -432,21 +425,21 @@ export function ChainInspector({
                       <time
                         dateTime={block.timestamp}
                         title={block.timestamp}
-                        className="font-mono text-[11px] text-slate-500"
+                        className="font-mono text-[11px] text-slate-500 tabular-nums"
                       >
                         {formatTimestamp(block.timestamp)}
                       </time>
                       <button
                         type="button"
                         onClick={() => onOpenCertificate(block.index)}
-                        className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 transition hover:bg-indigo-100"
+                        className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 transition duration-150 hover:bg-indigo-100 active:scale-[0.98]"
                       >
                         🪪 Certificate
                       </button>
                       <button
                         type="button"
                         onClick={() => onViewProof(block.index)}
-                        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-50"
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 transition duration-150 hover:border-emerald-300 hover:bg-emerald-50 active:scale-[0.98]"
                       >
                         📜 Proof JSON
                       </button>
@@ -661,17 +654,12 @@ export function ChainInspector({
                       <div>
                         <dt className="flex items-center justify-between text-slate-500">
                           <span className="font-mono">creator_public_key</span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCopy(`cpk-${position}`, block.creator_public_key)
-                            }
-                            className="text-[11px] font-medium text-slate-500 hover:text-slate-900"
-                          >
-                            {copiedKey === `cpk-${position}` ? 'Copied' : 'Copy'}
-                          </button>
+                          <CopyButton
+                            value={block.creator_public_key}
+                            title="Copy creator public key"
+                          />
                         </dt>
-                        <dd className="mt-0.5 truncate rounded-lg border border-indigo-200/70 bg-indigo-50/50 px-2.5 py-1.5 font-mono text-[11px] text-indigo-700">
+                        <dd className="mt-0.5 truncate rounded-lg border border-indigo-200/70 bg-indigo-50/50 px-2.5 py-1.5 font-mono text-[11px] text-indigo-700 tabular-nums">
                           {block.creator_public_key}
                         </dd>
                       </div>
@@ -680,7 +668,7 @@ export function ChainInspector({
                     <div>
                       <dt className="flex items-center justify-between text-slate-500">
                         <span className="font-mono">artifact_hash</span>
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2">
                           {position === blocks.length - 1 && (
                             <button
                               type="button"
@@ -690,16 +678,10 @@ export function ChainInspector({
                               Link as parent_hash
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => void handleCopy(`art-${position}`, block.artifact_hash)}
-                            className="text-[11px] font-medium text-slate-500 hover:text-slate-900"
-                          >
-                            {copiedKey === `art-${position}` ? 'Copied' : 'Copy'}
-                          </button>
+                          <CopyButton value={block.artifact_hash} title="Copy artifact SHA-256" />
                         </div>
                       </dt>
-                      <dd className="mt-0.5 break-all rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-[11px] text-slate-800">
+                      <dd className="mt-0.5 break-all rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-[11px] text-slate-800 tabular-nums">
                         {block.artifact_hash}
                       </dd>
                     </div>
@@ -707,14 +689,17 @@ export function ChainInspector({
                     <div>
                       <dt className="flex items-center justify-between text-slate-500">
                         <span className="font-mono">previous_hash</span>
-                        {isGenesis && (
-                          <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700">
-                            ROOT
-                          </span>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {isGenesis && (
+                            <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700">
+                              ROOT
+                            </span>
+                          )}
+                          <CopyButton value={block.previous_hash} title="Copy previous hash" />
+                        </div>
                       </dt>
                       <dd
-                        className={`mt-0.5 break-all rounded-lg border px-2.5 py-1.5 font-mono text-[11px] ${
+                        className={`mt-0.5 break-all rounded-lg border px-2.5 py-1.5 font-mono text-[11px] tabular-nums ${
                           prevBlock && block.previous_hash !== prevBlock.signature_or_digest
                             ? 'border-rose-200 bg-rose-50 text-rose-700'
                             : isGenesis
@@ -730,34 +715,24 @@ export function ChainInspector({
                       <div>
                         <dt className="flex items-center justify-between text-slate-500">
                           <span className="font-mono">creator_signature</span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCopy(`csig-${position}`, block.creator_signature)
-                            }
-                            className="text-[11px] font-medium text-slate-500 hover:text-slate-900"
-                          >
-                            {copiedKey === `csig-${position}` ? 'Copied' : 'Copy'}
-                          </button>
+                          <CopyButton
+                            value={block.creator_signature}
+                            title="Copy creator Ed25519 signature"
+                          />
                         </dt>
-                        <dd className="mt-0.5 truncate rounded-lg border border-indigo-200/70 bg-indigo-50/50 px-2.5 py-1.5 font-mono text-[11px] text-indigo-700">
+                        <dd className="mt-0.5 truncate rounded-lg border border-indigo-200/70 bg-indigo-50/50 px-2.5 py-1.5 font-mono text-[11px] text-indigo-700 tabular-nums">
                           {block.creator_signature}
                         </dd>
                       </div>
                       <div>
                         <dt className="flex items-center justify-between text-slate-500">
                           <span className="font-mono">notary signature_or_digest</span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCopy(`sig-${position}`, block.signature_or_digest)
-                            }
-                            className="text-[11px] font-medium text-slate-500 hover:text-slate-900"
-                          >
-                            {copiedKey === `sig-${position}` ? 'Copied' : 'Copy'}
-                          </button>
+                          <CopyButton
+                            value={block.signature_or_digest}
+                            title="Copy notary signature digest"
+                          />
                         </dt>
-                        <dd className="mt-0.5 truncate rounded-lg border border-emerald-200/80 bg-emerald-50/60 px-2.5 py-1.5 font-mono text-[11px] text-emerald-700">
+                        <dd className="mt-0.5 truncate rounded-lg border border-emerald-200/80 bg-emerald-50/60 px-2.5 py-1.5 font-mono text-[11px] text-emerald-700 tabular-nums">
                           {block.signature_or_digest}
                         </dd>
                       </div>

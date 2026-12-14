@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ProvenanceProofReceipt } from '../types/provenance'
+import { CopyButton } from './CopyButton'
 
 interface ProofReceiptModalProps {
   blockIndex: number | null
@@ -61,7 +62,7 @@ export function ProofReceiptModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-md transition"
       role="dialog"
       aria-modal="true"
       aria-labelledby="proof-modal-title"
@@ -155,20 +156,60 @@ export function ProofReceiptModal({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
-                  <div className="text-slate-500">Creator Ed25519 Public Key</div>
-                  <div className="mt-1.5 break-all font-mono text-[11px] text-indigo-700">
+                  <div className="flex items-center justify-between gap-2 text-slate-500">
+                    <span>Creator Ed25519 Public Key</span>
+                    <CopyButton
+                      value={receipt.creator_public_key}
+                      title="Copy creator public key"
+                    />
+                  </div>
+                  <div className="mt-1.5 break-all font-mono text-[11px] text-indigo-700 tabular-nums">
                     {receipt.creator_public_key}
                   </div>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
-                  <div className="flex items-center justify-between text-slate-500">
-                    <span>Notary Key ({receipt.signing_metadata.algorithm})</span>
-                    <span className="font-mono text-[10px] text-slate-400">
-                      {receipt.signing_metadata.key_source}
+                  <div className="flex items-center justify-between gap-2 text-slate-500">
+                    <span>
+                      Notary Key ({receipt.signing_metadata.algorithm} ·{' '}
+                      <span className="font-mono text-[10px] text-slate-400">
+                        {receipt.signing_metadata.key_source}
+                      </span>
+                      )
                     </span>
+                    <CopyButton
+                      value={receipt.signing_metadata.public_key_hex}
+                      title="Copy notary public key"
+                    />
                   </div>
-                  <div className="mt-1.5 break-all font-mono text-[11px] text-emerald-700">
+                  <div className="mt-1.5 break-all font-mono text-[11px] text-emerald-700 tabular-nums">
                     {receipt.signing_metadata.public_key_hex}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 text-slate-500">
+                    <span>Expected Block SHA-256 Digest</span>
+                    <CopyButton
+                      value={receipt.expected_block_hash}
+                      title="Copy expected block hash"
+                    />
+                  </div>
+                  <div className="mt-1.5 break-all font-mono text-[11px] text-slate-800 tabular-nums">
+                    {receipt.expected_block_hash}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 text-slate-500">
+                    <span>Receipt Notary Signature</span>
+                    <CopyButton
+                      value={receipt.block.signature_or_digest}
+                      title="Copy notary signature digest"
+                    />
+                  </div>
+                  <div className="mt-1.5 break-all font-mono text-[11px] text-emerald-700 tabular-nums">
+                    {receipt.block.signature_or_digest}
                   </div>
                 </div>
               </div>

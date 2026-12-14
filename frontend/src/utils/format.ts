@@ -18,3 +18,15 @@ export async function computeClientSha256(file: File): Promise<string> {
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('')
 }
+
+export async function computeHexSha256Fingerprint(hexKey: string): Promise<string> {
+  const clean = hexKey.trim()
+  if (!clean) return ''
+  const bytes = new Uint8Array(
+    (clean.match(/.{1,2}/g) ?? []).map((pair) => Number.parseInt(pair, 16)),
+  )
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('')
+}
